@@ -1,19 +1,12 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getDatabase, ref, onValue, set, push } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getDatabase, ref, onValue, set, push } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
-// Firebase Database Config
+// New Firebase Database Config
 const firebaseConfig = {
-    apiKey: "AIzaSyCqwgwiukwKb7o6gwnaLoPQSWc7BfMDuYQ",
-    authDomain: "besuad.firebaseapp.com",
-    databaseURL: "https://besuad-default-rtdb.firebaseio.com",
-    projectId: "besuad",
-    storageBucket: "besuad.firebasestorage.app",
-    messagingSenderId: "641705823615",
-    appId: "1:641705823615:web:6502b2511ff8c0f251de4a",
-    measurementId: "G-2YSX71N08Q"
+    databaseURL: "https://shiqela-cb11c-default-rtdb.firebaseio.com"
 };
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().find(a => a.name === "[DEFAULT]") || initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
 let rawShikelaNewsData = {};
@@ -479,5 +472,3 @@ function triggerUiPopup(icon, title, desc) {
         overlay.classList.add('show-popup');
     }
 }
-
-
