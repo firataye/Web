@@ -5,16 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     
     <!-- Primary Page Metadata -->
-  <title>Shiqela | Online Work in Ethiopia, Tech Tips & Vacancies</title>
+    <title>Shiqela | Online Work in Ethiopia, Tech Tips & Vacancies</title>
     <meta name="title" content="Shiqela | Online Work in Ethiopia, Tech Tips & Vacancies">
     <meta name="description" content="Shiqela is your primary platform for online work in Ethiopia, tech tips, digital skills, remote work strategies, and the latest online vacancy updates.">
     <meta name="keywords" content="shiqela, shikela, online work in ethiopia, tech tips, online vacancy, remote jobs ethiopia, work from home ethiopia, ethiopian tech, digital skills, online jobs ethiopia">
     <meta name="author" content="Shiqela">
     <meta name="robots" content="index, follow, max-image-preview:large">
     <link rel="canonical" href="https://shiqela.online/">
-
-  
-    
 
     <!-- Open Graph / Facebook / Discord / WhatsApp / Telegram Meta Tags -->
     <meta property="og:type" content="website">
@@ -241,6 +238,89 @@
         overlay.addEventListener('click', (e) => {
             if (e.target === overlay) {
                 overlay.classList.remove('active');
+            }
+        });
+    </script>
+
+    <!-- Real-time All-Format Monetag Loader (Controlled from admin.html) -->
+    <script type="module">
+        import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+        import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+        const monetagApp = getApps().find(a => a.name === "monetagApp")
+            || initializeApp({ databaseURL: "https://shiqela-cb11c-default-rtdb.firebaseio.com" }, "monetagApp");
+
+        const monetagDb = getDatabase(monetagApp);
+        const hostKey = window.location.hostname.toLowerCase().replace(/\./g, "_");
+        const zoneRef = ref(monetagDb, `monetag_zones/${hostKey}`);
+
+        const SCRIPT_TYPES = ["multitag", "onclick", "push", "inpage_push", "vignette"];
+        const injectedScripts = new Map();
+        let directLinkConfig = null;
+        let directLinkTriggered = false;
+
+        function removeScript(type) {
+            const existing = injectedScripts.get(type);
+            if (existing) {
+                existing.el.remove();
+                injectedScripts.delete(type);
+            }
+        }
+
+        function handleFirstClickDirectLink() {
+            if (
+                directLinkTriggered ||
+                !directLinkConfig ||
+                !directLinkConfig.enabled ||
+                !directLinkConfig.openOnClick ||
+                !directLinkConfig.url
+            ) return;
+
+            directLinkTriggered = true;
+            window.open(directLinkConfig.url, "_blank", "noopener,noreferrer");
+        }
+
+        document.addEventListener("click", handleFirstClickDirectLink);
+
+        onValue(zoneRef, (snapshot) => {
+            const data = snapshot.val();
+
+            if (!data || !data.active || !data.ads) {
+                SCRIPT_TYPES.forEach(removeScript);
+                directLinkConfig = null;
+                return;
+            }
+
+            const ads = data.ads;
+
+            SCRIPT_TYPES.forEach((type) => {
+                const cfg = ads[type];
+                if (!cfg || !cfg.enabled || !cfg.scriptUrl) {
+                    removeScript(type);
+                    return;
+                }
+
+                const configKey = `${cfg.zoneId || ""}|${cfg.scriptUrl}`;
+                const current = injectedScripts.get(type);
+                if (current && current.key === configKey) return;
+
+                removeScript(type);
+
+                const s = document.createElement("script");
+                if (cfg.zoneId) s.dataset.zone = cfg.zoneId;
+                s.src = cfg.scriptUrl;
+                [document.documentElement, document.body].filter(Boolean).pop().appendChild(s);
+
+                injectedScripts.set(type, { el: s, key: configKey });
+            });
+
+            directLinkConfig = ads.direct_link || null;
+            if (directLinkConfig && directLinkConfig.enabled && directLinkConfig.url) {
+                document.querySelectorAll("a.monetag-direct-link").forEach((el) => {
+                    el.href = directLinkConfig.url;
+                    el.target = "_blank";
+                    el.rel = "noopener noreferrer";
+                });
             }
         });
     </script>
