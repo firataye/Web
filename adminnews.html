@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Shikela - Admin News Manager</title>
+    <title>Shikela - Admin News Manager (web1)</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght=400;500;600;700;800&display=swap" rel="stylesheet">
@@ -135,6 +135,17 @@
             font-size: 20px;
             font-weight: 800;
             color: var(--primary-slate);
+        }
+
+        .web-badge {
+            background: #eef2ff;
+            color: var(--primary-accent);
+            border: 1px solid #c7d2fe;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 999px;
+            text-transform: uppercase;
         }
 
         .editing-banner {
@@ -400,6 +411,7 @@
                 <img class="brand-logo-img" src="shikela-logo.png" alt="Shikela Logo" onerror="this.style.display='none'">
                 <h3 class="section-title">Shikela News Manager & Editor</h3>
             </div>
+            <span class="web-badge">web1</span>
         </div>
 
         <div class="editing-banner" id="editingBanner">
@@ -479,11 +491,11 @@
         </div>
 
         <div style="border-top: 1px dashed var(--border-light); padding-top:20px;">
-            <h3 class="section-title" style="font-size: 16px; color: var(--text-dark); margin-bottom: 12px;">Manage News</h3>
+            <h3 class="section-title" style="font-size: 16px; color: var(--text-dark); margin-bottom: 12px;">Manage News (web1)</h3>
             
             <!-- 8 CATEGORY FILTER BUTTONS -->
             <div class="filter-btn-grid">
-            
+                <button class="filter-btn active" data-filter="ALL">All</button>
                 <button class="filter-btn" data-filter="Shikela Update">Shikela Update</button>
                 <button class="filter-btn" data-filter="Shikela Tips">Shikela Tips</button>
                 <button class="filter-btn" data-filter="Tech Update">Tech Update</button>
@@ -499,22 +511,21 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-        import { getDatabase, ref, onValue, push, set, remove, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+        import { getDatabase, ref, onValue, push, set, remove, update } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
         const firebaseConfig = {
-            apiKey: "AIzaSyCqwgwiukwKb7o6gwnaLoPQSWc7BfMDuYQ",
-            authDomain: "besuad.firebaseapp.com",
-            databaseURL: "https://besuad-default-rtdb.firebaseio.com",
-            projectId: "besuad",
-            storageBucket: "besuad.firebasestorage.app",
-            messagingSenderId: "641705823615",
-            appId: "1:641705823615:web:6502b2511ff8c0f251de4a",
-            measurementId: "G-2YSX71N08Q"
+            databaseURL: "https://shiqela-cb11c-default-rtdb.firebaseio.com"
         };
 
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
+
+        // Configure target site path for web1 only
+        // Set USER_ID to "" if web1 is at the database root (web1/shikelaNews)
+        const USER_ID = "user_123";
+        const WEB_ID = "web1";
+        const BASE_PATH = USER_ID ? `users/${USER_ID}/${WEB_ID}` : WEB_ID;
 
         let res = null;
         let shikelaNewsState = {};
@@ -596,15 +607,15 @@
             setTimeout(() => t.style.display='none', 3500);
         }
 
-        onValue(ref(db, 'shikelaNews'), snapshot => { 
+        onValue(ref(db, `${BASE_PATH}/shikelaNews`), snapshot => { 
             shikelaNewsState = snapshot.val() || {}; 
             render(); 
-        }, error => console.error("Database 'shikelaNews' Connection Error:", error));
+        }, error => console.error(`Database '${BASE_PATH}/shikelaNews' Connection Error:`, error));
 
-        onValue(ref(db, 'newNews'), snapshot => { 
+        onValue(ref(db, `${BASE_PATH}/newNews`), snapshot => { 
             legacyNewsState = snapshot.val() || {}; 
             render(); 
-        }, error => console.warn("Legacy Node Error:", error));
+        }, error => console.warn(`Legacy Node '${BASE_PATH}/newNews' Error:`, error));
 
         function render() {
             const container = document.getElementById('manageNewsCardsContainer'); 
@@ -645,7 +656,7 @@
                                     <span class="code-badge">${newsCode}</span>
                                     <strong style="margin-left:6px; font-size:14px; color:var(--text-dark);">${item.title || item.newsTitle || 'Untitled'}</strong>
                                 </div>
-                                <span class="node-tag ${tagClass}">${nodeName}</span>
+                                <span class="node-tag ${tagClass}">${WEB_ID} / ${nodeName}</span>
                             </div>
                             <div style="font-size:12px; color:var(--text-muted);">Category: <strong>${itemCategory}</strong></div>
                             <div class="manage-btn-group">
@@ -658,14 +669,14 @@
             });
 
             if (renderedItemsCount === 0) {
-                container.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:20px; font-weight:600; font-size:13px;">No news items found for '${activeCategoryFilter}'.</div>`;
+                container.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:20px; font-weight:600; font-size:13px;">No news items found for '${activeCategoryFilter}' in ${WEB_ID}.</div>`;
             }
             
             // Delete Handlers
             container.querySelectorAll('.del-btn').forEach(btn => btn.addEventListener('click', async () => {
                 const k = btn.getAttribute('data-key');
                 const nodeName = btn.getAttribute('data-node');
-                const path = `${nodeName}/${k}`;
+                const path = `${BASE_PATH}/${nodeName}/${k}`;
 
                 if(!await openModal("Confirm Deletion", `Permanently remove entry from '${path}'?`, [{label:"Target:", value:path}], "btn-delete", "Delete Now")) return;
                 try {
@@ -707,7 +718,7 @@
                 updateImagePreview();
 
                 document.getElementById('editingBanner').style.display = 'flex';
-                document.getElementById('editingNewsCode').innerText = `${item.newsCode || item.code || k} [${nodeName}]`;
+                document.getElementById('editingNewsCode').innerText = `${item.newsCode || item.code || k} [${WEB_ID}/${nodeName}]`;
                 document.getElementById('buttonText').innerText = "Update Existing Post";
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }));
@@ -849,12 +860,12 @@
 
             try {
                 if (currentEditingKey) {
-                    await update(ref(db, `${currentEditingNode}/${currentEditingKey}`), newsDataPayload);
-                    triggerAdminAlert(`Updated [${newsCode}] in ${currentEditingNode}!`);
+                    await update(ref(db, `${BASE_PATH}/${currentEditingNode}/${currentEditingKey}`), newsDataPayload);
+                    triggerAdminAlert(`Updated [${newsCode}] in ${BASE_PATH}/${currentEditingNode}!`);
                 } else {
                     newsDataPayload.createdAtTimestamp = nowEpoch;
-                    await set(push(ref(db, 'shikelaNews')), newsDataPayload);
-                    triggerAdminAlert(`Published to shikelaNews! Code: [${newsCode}]`);
+                    await set(push(ref(db, `${BASE_PATH}/shikelaNews`)), newsDataPayload);
+                    triggerAdminAlert(`Published to ${BASE_PATH}/shikelaNews! Code: [${newsCode}]`);
                 }
 
                 resetFormState();
@@ -869,12 +880,12 @@
 
         // Purge Action
         document.getElementById('deleteAllCategoriesBtn').addEventListener('click', async () => {
-            if(!await openModal("CRITICAL PURGE", "Permanently delete ALL news entries across database?", [{label:"Target Nodes:", value:"shikelaNews, newNews"}], "btn-delete", "Delete Everything")) return;
+            if(!await openModal("CRITICAL PURGE", `Permanently delete ALL news entries for ${WEB_ID}?`, [{label:"Target Nodes:", value:`${BASE_PATH}/shikelaNews, ${BASE_PATH}/newNews`}], "btn-delete", "Delete Everything")) return;
             try {
-                await remove(ref(db, 'shikelaNews')); 
-                await remove(ref(db, 'newNews')); 
+                await remove(ref(db, `${BASE_PATH}/shikelaNews`)); 
+                await remove(ref(db, `${BASE_PATH}/newNews`)); 
                 resetFormState();
-                triggerAdminAlert("Flushed all news items!");
+                triggerAdminAlert(`Flushed all news items for ${WEB_ID}!`);
             } catch(e) {
                 triggerAdminAlert("Purge failed: " + e.message, false);
             }
