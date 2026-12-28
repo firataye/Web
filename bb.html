@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Push notifications</title>
+<style>
+  body { margin: 0; padding: 16px; font-family: Arial, sans-serif; background: #F8FAFC; color: #0F172A; }
+  main { max-width: 480px; margin: auto; }
+  h1 { font-size: 20px; color: #9A3412; }
+  label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: bold; }
+  input, select, textarea, button { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; border: 1px solid #CBD5E1; border-radius: 8px; }
+  button { margin-top: 16px; background: #EA580C; color: #fff; border: 0; font-weight: bold; }
+  button:disabled { opacity: .5; }
+  #status { margin-top: 12px; white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Send notification</h1>
+  <label for="key">Private key file (stays on this device)</label>
+  <input id="key" type="file" accept=".json,application/json">
+  <label for="node">App (DATABASE_NODE)</label>
+  <input id="node" value="app17">
+  <label><input id="all" type="checkbox" style="width:auto"> Send to all my apps</label>
+  <label for="posts">Post (optional)</label>
+  <select id="posts"><option value="">Loading posts…</option></select>
+  <label for="title">Title</label>
+  <input id="title" maxlength="100">
+  <label for="body">Message</label>
+  <textarea id="body" rows="3" maxlength="200"></textarea>
+  <label for="image">Image link (optional, https)</label>
+  <input id="image">
+  <button id="send">Send</button>
+  <div id="status"></div>
+</main>
+<script>
+  const $ = function (id) { return document.getElementById(id); };
+  let posts = [];
+  function show(text) { $('status').textContent = text; }
+
+  const DB_URL = 'https://besuad-default-rtdb.firebaseio.com';
+  let account = null; // kept in memory only, gone when the page is closed
+
+  async function readPosts(node) {
+    const all = [];
+    for (const folder of ['shikelaNews', 'newNews']) {
+      const reply = await fetch(DB_URL + '/' + node + '/' + folder + '.json');
+      if (!reply.ok) throw new Error('Could not read the posts: ' + await reply.text());
+      for (const [key, p] of Object.entries(await reply.json() || {})) {
+        if (!p || typeof p !== 'object') continue;
+        all.push({
+          code: String(p.newsCode || p.code || key),
+          title: String(p.title || p.newsTitle || ''),
+          body: String(p.content || p.message || '').replace(/\s+/g, ' ').slice(0, 120),
+          image: String(p.imageUrl || p.image || ''),
+          time: Number(p.timestamp || p.updatedAt || p.createdAtTimestamp || p.createdAt) || 0
+        });
+      }
+    }
+    return all.sort((a, b) => b.time - a.time).slice(0, 20);
+  }
+
+  async function load() {
+    posts = [];
+    $('posts').length = 0;
+    $('posts').add(new Option('No post: my own message', ''));
+    const node = $('node').value.trim();
+    if (!/^[A-Za-z0-9_-]+$/.test(node)) return show('Wrong app name. Example: app17');
+    try {
+      posts = await readPosts(node);
+      posts.forEach((p, i) => $('posts').add(new Option(p.title || p.code, String(i + 1))));
+    } catch (e) { show(e.message); }
+  }
+
+  $('key').onchange = async function () {
+    account = null;
+    try {
+      const data = JSON.parse(await $('key').files[0].text());
+      if (!data.private_key || !data.client_email || !data.project_id) throw new Error();
+      account = data;
+      show('Key loaded: ' + data.project_id);
+    } catch (e) { show('This is not the private key file. google-services.json does not work here.'); }
+  };
+
+  const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const text = value => new TextEncoder().encode(JSON.stringify(value));
+
+  // Signs in to Google with the key
+  async function accessToken() {
+    const now = Math.floor(Date.now() / 1000);
+    const unsigned = encode(text({ alg: 'RS256', typ: 'JWT' })) + '.' + encode(text({
+      iss: account.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600
+    }));
+    const der = Uint8Array.from(atob(account.private_key.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+    const reply = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + encode(signature) })
+    });
+    const data = await reply.json();
+    if (!data.access_token) throw new Error('Sign in failed: ' + (data.error_description || data.error));
+    return data.access_token;
+  }
+
+  async function send(form) {
+    // a "data" message: the app draws the notification itself, with the wide picture
+    const message = {
+      topic: form.all ? 'all-apps' : form.node,
+      data: { title: form.title, body: form.body },
+      android: { priority: 'HIGH' }
+    };
+    if (/^https:\/\//.test(form.image)) message.data.image = form.image;
+    if (form.post && !form.all) message.data.post = form.post;
+    const reply = await fetch('https://fcm.googleapis.com/v1/projects/' + account.project_id + '/messages:send', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + await accessToken(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message })
+    });
+    if (!reply.ok) throw new Error('Not sent: ' + await reply.text());
+  }
+
+  $('node').onchange = function () { $('posts').value = ''; load(); };
+  $('posts').onchange = function () {
+    const p = posts[$('posts').value - 1];
+    $('title').value = p ? p.title : '';
+    $('body').value = p ? p.body : '';
+    $('image').value = p ? p.image : '';
+  };
+  $('send').onclick = function () {
+    const p = posts[$('posts').value - 1];
+    const form = {
+      node: $('node').value.trim(), title: $('title').value.trim(), body: $('body').value.trim(),
+      image: $('image').value.trim(), post: p ? p.code : '', all: $('all').checked
+    };
+    if (!account) return show('Choose the private key file first.');
+    if (!form.title || !form.body) return show('Write a title and a message.');
+    if (!/^[A-Za-z0-9_-]+$/.test(form.node)) return show('Wrong app name. Example: app17');
+    const target = form.all ? 'ALL your apps' : form.node;
+    if (!confirm('Send to all users of ' + target + '?')) return;
+    $('send').disabled = true;
+    show('Sending…');
+    send(form).then(() => show('Sent to ' + target), e => show(e.message))
+      .finally(() => { $('send').disabled = false; });
+  };
+  load();
+</script>
+</body>
+</html>
